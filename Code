@@ -1,0 +1,292 @@
+#Our Libraries
+import numpy as np
+from sklearn.model_selection import train_test_split
+import matplotlib.pyplot as plt
+
+def LoadData(file):
+  f=open(file).read().splitlines()
+  X=np.zeros((len(f) , 30)) #30 is the number of features
+  Y=np.zeros(len(f))
+
+
+  for i , line in enumerate(f):
+    line=line.strip().split(",")
+    X[i]=line[2:]
+    if line[1]=="M":
+      Y[i]=1
+    else:
+      Y[i]=-1
+  return X , Y
+
+
+def split(X , Y):
+  Xtr , Xte , Ytr , Yte=train_test_split(X , Y , test_size= 0.2 , random_state=42)
+  return Xtr , Xte , Ytr , Yte
+
+
+def activation(x):
+  return np.tanh(x)
+
+def act_prime(x):
+  return 1 - np.tanh(x)**2
+
+#print to see
+X ,Y =LoadData(file="wdbc.data")
+#Data befor split
+print(X.shape)
+
+X_train , X_test , Y_train , Y_test=split(X , Y)
+print(X_train.shape)
+print(X_test.shape)
+
+#print to see and check of data balance by no and ratio
+unique, counts = np.unique(Y_train, return_counts=True)
+print("Train distribution:", dict(zip(unique, counts)))
+print("Train ratio:", counts / len(Y_train))
+
+unique, counts = np.unique(Y_test, return_counts=True)
+print("Test distribution:", dict(zip(unique, counts)))
+print("Test ratio:", counts / len(Y_test))
+
+print(np.unique(Y_train))
+print(np.unique(Y_test))
+
+# Standardization using training statistics
+mean = X_train.mean(axis=0)
+std = X_train.std(axis=0)
+
+X_train = (X_train - mean) / std
+X_test = (X_test - mean) / std
+
+"""Train function expects 8 arguments :
+X_train , Y_train (Train dataset)
+X_test , Y_test (Test dataset)
+lr (Learning rate)
+epoch (Number of epochs)
+F (Number of features)
+H (Number of hidden neurons)
+and it returns 6 variables:
+w (Final weights Input - > hidden)
+u (Final weights hidden - > output)
+Train accuracy and loss
+Test accuracy and loss
+
+"""
+
+def train(X_train , Y_train  , X_test , Y_test, lr , epoch , F , H):
+  F=F # number of features
+  H=H #number of hidden neurons
+  w=np.random.normal(loc=0.0 , scale=1.0 /np.sqrt(F) , size=(H , F))
+  u=np.random.normal(loc=0.0 , scale=1.0 /np.sqrt(H) , size=(H))
+
+
+  Epochs = epoch
+  lr=lr
+  train_acc=[]
+  train_loss=[]
+  test_acc=[]
+  test_loss=[]
+
+  for epoch in range(Epochs):
+    Trloss=0
+    Teloss=0
+    Trcorrect=0
+    Tecorrect=0
+
+        # ===== Training =====
+
+    for x , t in zip(X_train , Y_train):
+
+      # Forward pass
+      a=np.dot(w,x)
+      z=activation(a)
+      y=activation(np.dot(u,z))
+
+      # loss (train)
+      Trloss+=0.5*(y-t)**2
+
+      if y >= 0 and t == 1:
+            Trcorrect += 1
+      elif y < 0 and t == -1:
+            Trcorrect += 1
+
+     # Delta Rule for output node
+      delta_y=act_prime(y)* (y - t)
+
+      # Delta Rule for hidden nodes
+      delta_z=act_prime(z)* delta_y * u
+
+      # Update Weights
+      u-=lr*delta_y * z
+      for i in range(H):
+        for j in range(F):
+          w[i , j]-=lr * delta_z[i] * x[j]
+
+      # TEST LOSS
+    for x , t in zip(X_test , Y_test):
+      a=np.dot(w,x)
+      z=activation(a)
+      y=activation(np.dot(u,z))
+
+      Teloss+=0.5*(y-t)**2
+
+      if y >= 0 and t == 1:
+            Tecorrect += 1
+      elif y < 0 and t == -1:
+            Tecorrect += 1
+
+
+    Trloss/=X_train.shape[0]
+    train_loss.append(Trloss)
+
+    Teloss/=X_train.shape[0]
+    test_loss.append(Teloss)
+
+    Tracc = (Trcorrect / len(X_train))
+    train_acc.append(Tracc)
+
+    Teacc = (Tecorrect / len(X_test))
+    test_acc.append(Teacc)
+
+
+    #print(f"Epoch {epoch+1} Loss: {loss}")
+
+  return w , u , train_acc , train_loss , test_acc , test_loss
+
+#Test
+def compute_acc(w, u, X, Y):
+    correct = 0
+
+    for i in range(X.shape[0]):
+
+        a = np.dot(w, X[i])
+        z = activation(a)
+        y_val = activation(np.dot(u, z))
+
+
+
+        if y_val >= 0 and Y[i] == 1:
+            correct += 1
+        elif y_val < 0 and Y[i] == -1:
+            correct += 1
+
+    acc = (correct / float(X.shape[0]))
+    return acc
+
+epoch=50
+H=5
+F=30
+
+w , u , train_acc , train_loss , test_acc , test_loss=train(X_train , Y_train , X_test, Y_test , 0.001 ,epoch , F , H)
+test_accuracy  = compute_acc(w, u, X_test, Y_test)
+
+print(f"Test Accuracy: {test_accuracy*100:.2f}%")
+
+y_pred_list = []
+for i in range(X_test.shape[0]):
+    a = np.dot(w, X_test[i])
+    z = activation(a)
+    y_val = activation(np.dot(u, z))
+    y_pred_list.append(y_val)
+
+y_pred_final = np.array(y_pred_list)
+
+Y_test_binary = np.where(Y_test == 1, 1, 0)
+
+results = metrics(Y_test_binary, y_pred_final)
+
+def metrics(y_true, y_pred_probs):
+
+    y_pred_probs = np.array(y_pred_probs).ravel()
+
+    y_true = np.array(y_true).ravel().astype(int)
+
+    y_pred = (y_pred_probs >= 0.5).astype(int)
+
+    TP = np.sum((y_true == 1) & (y_pred == 1))
+    FP = np.sum((y_true == 0) & (y_pred == 1))
+    FN = np.sum((y_true == 1) & (y_pred == 0))
+    TN = np.sum((y_true == 0) & (y_pred == 0))
+
+    precision = TP / (TP + FP) if (TP + FP) > 0 else 0
+    recall = TP / (TP + FN) if (TP + FN) > 0 else 0
+    f_score = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0
+    accuracy = (TP + TN) / len(y_true) if len(y_true) > 0 else 0
+
+    print("Accuracy:", accuracy)
+    print("Precision:", precision)
+    print("Recall:", recall)
+    print("F1-score:", f_score)
+    print("Confusion Matrix:", {"TP": TP, "FP": FP, "FN": FN, "TN": TN})
+
+    return {
+        "Accuracy": accuracy,
+        "Precision": precision,
+        "Recall": recall,
+        "F1-score": f_score,
+        "Confusion Matrix": {"TP": TP, "FP": FP, "FN": FN, "TN": TN}
+    }
+
+x=[i for i in range(epoch)]
+
+plt.figure()
+
+plt.plot(x , train_acc, label="Train Accuracy")
+plt.plot(x , test_acc , label="Test Accuracy")
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy")
+plt.title("Model Accuracy")
+plt.legend()
+plt.show()
+
+plt.plot(train_loss, label="Train Loss")
+plt.plot(test_loss, label="Test Loss")
+plt.legend()
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
+plt.title("Model Loss")
+plt.show()
+
+lr=[1.0, 0.5, 0.1, 0.01]
+x=[i for i in range(epoch)]
+for i in lr:
+  w0 , u0 , acc0 , loss0 ,Teacc0 , loss1= train(X_train , Y_train , X_test, Y_test, i , epoch , F , H)
+  accu0 = compute_acc(w0 , u0 ,X_test , Y_test )
+  plt.plot( x, acc0 , label=f"lr={i}")
+  plt.plot( x, Teacc0, linestyle="dashed" , label=f"lr={i}")
+plt.legend()
+plt.xlabel("Epoch")
+plt.ylabel("Accuracy")
+plt.title("Performance for different learning rates")
+plt.show()
+
+lr = [1.0, 0.5, 0.1, 0.01]
+x = [i for i in range(epoch)]
+
+for i in lr:
+    w2, u2, train_acc2, train_loss2, test_acc2, test_loss2 = train(
+        X_train, Y_train, X_test, Y_test,
+        i, epoch, F, H
+    )
+
+    plt.plot(x, train_loss2, label=f"Train lr={i}")
+    plt.plot(x, test_loss2, linestyle="dashed", label=f"Test lr={i}")
+
+plt.legend()
+plt.xlabel("Epoch")
+plt.ylabel("Loss")
+plt.title("Loss vs Epoch for different learning rates")
+plt.show()
+
+hidden=[5, 10, 15, 20, 25, 30]
+accuracy=[]
+for i in hidden:
+  w1 , u1 , acc1 , loss1 , acc2 , loss2= train(X_train , Y_train, X_test , Y_test , 0.0001 , epoch , F , i)
+  accu1 = compute_acc(w1 , u1 , X_test , Y_test )
+  accuracy.append(accu1)
+
+plt.bar(hidden , accuracy)
+
+plt.xlabel("Number of hidden neuorons")
+plt.ylabel("Accuracy")
+plt.show()
